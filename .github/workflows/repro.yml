@@ -1,0 +1,45 @@
+name: Repro
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  repro:
+    name: ${{ matrix.leg }} (MAUI ${{ matrix.maui }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [bug, control, workaround, fix]
+        maui: [10.0.130, 11.0.20]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the .NET SDK from global.json
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      # The app exits with 0 only when the leg does what the README says
+      - name: Run the repro
+        shell: bash
+        run: dotnet run -c Release -p:MauiVersion=${{ matrix.maui }} -- ${{ matrix.leg }} | tee repro.log
+
+      - name: Write the job summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo '```'
+            cat repro.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
