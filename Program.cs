@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Reflection;
+using Microsoft.Maui;
 using Microsoft.Maui.Controls;
 using Microsoft.Maui.Controls.Xaml;
 using Microsoft.Maui.Dispatching;
@@ -11,17 +12,20 @@ const string limitFromPage = "Maximum='{Binding BindingContext.PageMaximum, Sour
 const string limitFromPageWithFallback = "Maximum='{Binding BindingContext.PageMaximum, Source={RelativeSource AncestorType={x:Type ContentPage}}, FallbackValue=1000000}'";
 const string limitFromNamedPage = "Maximum='{Binding BindingContext.PageMaximum, Source={x:Reference ThePage}}'";
 
-Leg[] legs =
+Example[] brokenExamples =
 [
-    new("bug", IsValueLost: true,
-    [
-        new("Stepper, one view model, Value before Maximum", "<Stepper Value='{Binding Quantity}' Maximum='{Binding Maximum}' />", 150),
-        new("Slider, one view model, Value before Maximum", "<Slider Value='{Binding Quantity}' Maximum='{Binding Maximum}' />", 150),
-        new("Stepper in a row, Maximum from the page", $"<Stepper {limitFromPage} Value='{{Binding Quantity}}' />", 150, IsRow: true),
-        new("Slider in a row, Maximum from the page", $"<Slider {limitFromPage} Value='{{Binding Quantity}}' />", 150, IsRow: true),
-        new("Stepper in a row, the same, Value first", $"<Stepper Value='{{Binding Quantity}}' {limitFromPage} />", 150, IsRow: true),
-        new("Slider in a row, the same, Value first", $"<Slider Value='{{Binding Quantity}}' {limitFromPage} />", 150, IsRow: true),
-    ]),
+    new("Stepper, one view model, Value before Maximum", "<Stepper Value='{Binding Quantity}' Maximum='{Binding Maximum}' />", 150),
+    new("Slider, one view model, Value before Maximum", "<Slider Value='{Binding Quantity}' Maximum='{Binding Maximum}' />", 150),
+    new("Stepper in a row, Maximum from the page", $"<Stepper {limitFromPage} Value='{{Binding Quantity}}' />", 150, IsRow: true),
+    new("Slider in a row, Maximum from the page", $"<Slider {limitFromPage} Value='{{Binding Quantity}}' />", 150, IsRow: true),
+    new("Stepper in a row, the same, Value first", $"<Stepper Value='{{Binding Quantity}}' {limitFromPage} />", 150, IsRow: true),
+    new("Slider in a row, the same, Value first", $"<Slider Value='{{Binding Quantity}}' {limitFromPage} />", 150, IsRow: true),
+];
+
+// The fix changes the controls for the rest of the run, so its scenario is last
+Scenario[] scenarios =
+[
+    new("bug", IsValueLost: true, brokenExamples),
     new("control", IsValueLost: false,
     [
         new("Stepper, one view model, Maximum before Value", "<Stepper Maximum='{Binding Maximum}' Value='{Binding Quantity}' />", 150),
@@ -38,32 +42,32 @@ Leg[] legs =
         new("Stepper in a row, page through x:Reference", $"<Stepper {limitFromNamedPage} Value='{{Binding Quantity}}' />", 150, IsRow: true),
         new("Slider in a row, page through x:Reference", $"<Slider {limitFromNamedPage} Value='{{Binding Quantity}}' />", 150, IsRow: true),
     ]),
-    new("fix", IsValueLost: false,
-    [
-        new("StepperWithProposedFix, Value before Maximum", "<local:StepperWithProposedFix Value='{Binding Quantity}' Maximum='{Binding Maximum}' />", 150),
-        new("StepperWithProposedFix in a row", $"<local:StepperWithProposedFix {limitFromPage} Value='{{Binding Quantity}}' />", 150, IsRow: true),
-    ]),
+    new("fix", IsValueLost: false, brokenExamples),
 ];
 
-var requestedLegs = args.Length == 0 ? legs : legs.Where(leg => args.Contains(leg.Name)).ToArray();
-var isEveryLegAsExpected = requestedLegs.Length > 0;
+var requestedScenarios = args.Length == 0 ? scenarios : scenarios.Where(scenario => args.Contains(scenario.Name)).ToArray();
+var isEveryScenarioAsExpected = requestedScenarios.Length > 0;
 
-foreach (var leg in requestedLegs)
+foreach (var scenario in requestedScenarios)
 {
-    Console.WriteLine($"{Environment.NewLine}{leg.Name}: the value should be {(leg.IsValueLost ? "LOST" : "kept")}");
-    foreach (var example in leg.Examples)
+    Console.WriteLine($"{Environment.NewLine}{scenario.Name}: the value should be {(scenario.IsValueLost ? "LOST" : "kept")}");
+    if (scenario.Name == "fix")
+        ProposedFix.AddTo(Stepper.ValueProperty, Slider.ValueProperty);
+
+    foreach (var example in scenario.Examples)
     {
-        var item = LoadPage(example);
+        var (item, control) = LoadPage(example);
         var isValueLost = item.Quantity != example.Quantity;
-        var isAsExpected = isValueLost == leg.IsValueLost;
-        isEveryLegAsExpected &= isAsExpected;
-        Console.WriteLine(FormattableString.Invariant($"  {(isAsExpected ? "ok  " : "FAIL")} {example.Name,-48} view model {example.Quantity} -> {item.Quantity,-4} written: {string.Join(", ", item.Writes)}"));
+        var isRangeApplied = control.Maximum == item.Maximum || control.Minimum == item.Minimum;
+        var isAsExpected = isValueLost == scenario.IsValueLost && isRangeApplied && control.Value == item.Quantity;
+        isEveryScenarioAsExpected &= isAsExpected;
+        Console.WriteLine(FormattableString.Invariant($"  {(isAsExpected ? "ok  " : "FAIL")} {example.Name,-46} view model {example.Quantity} -> {item.Quantity,-4} control {control.Value,-4} written: {string.Join(", ", item.Writes)}"));
     }
 }
 
-return isEveryLegAsExpected ? 0 : 1;
+return isEveryScenarioAsExpected ? 0 : 1;
 
-static Item LoadPage(Example example)
+static (Item Item, IRange Control) LoadPage(Example example)
 {
     var item = new Item(example.Quantity, example.RaisesPropertyChanged);
     var content = example.IsRow
@@ -73,14 +77,13 @@ static Item LoadPage(Example example)
     var page = new ContentPage().LoadFromXaml($"""
         <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
                      xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-                     xmlns:local="clr-namespace:RangeValueRepro;assembly=RangeValueRepro"
                      x:Name="ThePage">{content}</ContentPage>
         """);
     page.BindingContext = new PageViewModel([item]);
-    return item;
+    return (item, (IRange)((VerticalStackLayout)page.Content)[0]);
 }
 
-record Leg(string Name, bool IsValueLost, Example[] Examples);
+record Scenario(string Name, bool IsValueLost, Example[] Examples);
 
 record Example(string Name, string Xaml, double Quantity, bool IsRow = false, bool RaisesPropertyChanged = true);
 

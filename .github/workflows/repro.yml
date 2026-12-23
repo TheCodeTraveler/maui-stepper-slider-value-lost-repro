@@ -10,13 +10,13 @@ permissions:
 
 jobs:
   repro:
-    name: ${{ matrix.leg }} (MAUI ${{ matrix.maui }})
+    name: ${{ matrix.scenario }} (MAUI ${{ matrix.maui }})
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        leg: [bug, control, workaround, fix]
+        scenario: [bug, control, workaround, fix]
         maui: [10.0.130, 11.0.20]
     steps:
       - name: Checkout code
@@ -29,10 +29,10 @@ jobs:
         with:
           global-json-file: global.json
 
-      # The app exits with 0 only when the leg does what the README says
+      # The app exits with 0 only when the scenario does what the README says
       - name: Run the repro
         shell: bash
-        run: dotnet run -c Release -p:MauiVersion=${{ matrix.maui }} -- ${{ matrix.leg }} | tee repro.log
+        run: dotnet run -c Release -p:MauiVersion=${{ matrix.maui }} -- ${{ matrix.scenario }} | tee repro.log
 
       - name: Write the job summary
         if: always()
