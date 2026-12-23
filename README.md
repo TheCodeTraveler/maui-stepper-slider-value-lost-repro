@@ -2,6 +2,8 @@
 
 In .NET MAUI, a `Stepper` or `Slider` with a two-way bound `Value` changes the view model when `Maximum` is applied after `Value`. A view model value of 150 becomes 100 (`Stepper`) or 1 (`Slider`), and nobody touched the control. It needs a view model that raises `PropertyChanged`.
 
+Reported as [dotnet/maui#42334](https://github.com/dotnet/maui/issues/42334).
+
 ## Run it
 
 ```shell
